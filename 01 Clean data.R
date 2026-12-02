@@ -1,8 +1,18 @@
 library(data.table)
 read_study_input <- function(input_number, requested_variables = NULL) {
-  source_file <- sprintf("original data %d.parquet", input_number)
-  source_group_name <- if (input_number %in% 1:8) "annual panel" else "provider snapshot"
-  stopifnot(input_number %in% 1:9)
+  stopifnot(length(input_number) == 1L, input_number %in% 1:9)
+  source_group_name <- if (input_number <= 8L) "annual panel" else "provider snapshot"
+  if (dir.exists("panels")) {
+    panel_name <- if (input_number <= 8L) {
+      sprintf("annual panel %d.parquet", 2017L + input_number)
+    } else {
+      "provider panel 2018-12.parquet"
+    }
+    source_file <- file.path("panels", panel_name)
+    if (!file.exists(source_file)) stop("Missing study panel: ", source_file)
+  } else {
+    source_file <- sprintf("original data %d.parquet", input_number)
+  }
   source_layouts <- list(
     "annual panel" = c(
       facility_identifier = 1L,
@@ -230,6 +240,11 @@ clean_study_data <- function() {
                    positive_census_facilities, sum(vapply(initial_records, nrow, integer(1L))), positive_hours_facilities),
     facility_days = c(rep(NA_real_, 3L), unname(flow_counts))
   )
+  if (dir.exists("panels") &&
+      (nrow(screening) != 15774L || cohort_size != 7226L || flow_counts[["main_days"]] != 18474876L)) {
+    warning(sprintf("Rebuilt cohort: %d screened, %d eligible, %.0f main-analysis days. Study archive: 15774, 7226, 18474876.",
+                    nrow(screening), cohort_size, flow_counts[["main_days"]]), call. = FALSE)
+  }
   first_days <- rbindlist(initial_records)
   initial_measures <- c("certified_bed_count", "resident_count")
   initial_description <- rbindlist(lapply(initial_measures, function(measure) {
